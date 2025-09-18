@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Integrated Microgrid Systems Benchmarking Tool</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js for data visualization -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- html2pdf.js for PDF export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <!-- Leaflet.js for GIS Mapping -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- Leaflet Draw Plugin -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
+    
+    <style>
+        /* Custom styles for a better look and feel */
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .card {
+            background-color: #ffffff;
+            border: 1px solid #e5e7eb;
+            border-radius: 0.5rem;
+            box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+        }
+        .input-field {
+             background-color: #f9fafb; 
+             border: 1px solid #d1d5db;
+             border-radius: 0.375rem;
+        }
+        .btn-primary {
+            background-color: #3b82f6;
+            transition: background-color 0.3s ease;
+        }
+        .btn-primary:hover {
+            background-color: #2563eb;
+        }
+        .btn-secondary {
+            background-color: #4f46e5;
+            transition: background-color 0.3s ease;
+        }
+        .btn-secondary:hover {
+            background-color: #4338ca;
+        }
+        .btn-tertiary {
+            background-color: #10b981;
+            transition: background-color: 0.3s ease;
+        }
+        .btn-tertiary:hover {
+            background-color: #059669;
+        }
+        .btn-reset {
+            background-color: #6b7280;
+            transition: background-color: 0.3s ease;
+        }
+        .btn-reset:hover {
+            background-color: #4b5563;
+        }
+        /* Style for sliders */
+        input[type=range] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 8px;
+            background: #d1d5db;
+            border-radius: 5px;
+            outline: none;
+            opacity: 0.7;
+            transition: opacity .2s;
+        }
+        input[type=range]:hover {
+            opacity: 1;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            background: #3b82f6;
+            cursor: pointer;
+            border-radius: 50%;
+        }
+        input[type=range]::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            background: #3b82f6;
+            cursor: pointer;
+            border-radius: 50%;
+        }
+        /* Leaflet Map Height */
+        #map {
+            height: 500px; /* Increased map height */
+            border-radius: 0.5rem;
+        }
+        /* Modal Styles */
+        .modal-overlay {
+            background-color: rgba(0,0,0,0.5);
+            transition: opacity 0.3s ease;
+        }
+        .modal-container {
+            transition: transform 0.3s ease;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800 antialiased">
+
+    <!-- Notification Element -->
+    <div id="notification" class="hidden fixed top-5 right-5 bg-red-500 text-white py-2 px-4 rounded-lg shadow-lg z-50 transition-transform transform translate-x-full">
+        <p id="notification-message"></p>
+    </div>
+
+    <!-- Main Container -->
+    <div class="container mx-auto p-4 md:p-8">
+        
+        <!-- Header -->
+        <header class="text-center mb-8">
+            <h1 class="text-3xl md:text-4xl font-bold text-gray-900 mb-2">Integrated Microgrid Benchmarking Tool</h1>
+            <p class="text-gray-600">A pre-feasibility tool for technical and financial assessment of microgrid projects.</p>
+        </header>
+
+        <!-- Main Content Grid -->
+        <main class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+
+            <!-- Left Column: Inputs -->
+            <div class="space-y-6">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-2xl font-semibold text-gray-900 border-b-2 border-blue-500 pb-2">Project Inputs</h2>
+                    <div class="flex space-x-2">
+                        <button id="saveBtn" class="btn-tertiary text-white text-sm font-bold py-2 px-3 rounded-lg shadow-md">Save Scenario</button>
+                        <button id="loadBtn" class="btn-secondary text-white text-sm font-bold py-2 px-3 rounded-lg shadow-md">Load Scenario</button>
+                        <input type="file" id="fileLoader" class="hidden" accept=".json">
+                    </div>
+                </div>
+                
+                <!-- GIS & Distribution -->
+                 <div class="card p-6">
+                    <h3 class="font-bold mb-4 text-lg">Distribution System Design</h3>
+                    <div id="map" class="w-full bg-gray-200 mb-4"></div>
+                    <p class="text-xs text-gray-500 text-center mb-4">Use the map tools to draw the service area. Switch layers in the top right.</p>
+                    <div class="grid grid-cols-2 md:grid-cols-3 gap-4">
+                         <div>
+                            <label for="householdDensity" class="block text-sm font-medium text-gray-700">Household Density</label>
+                            <input type="number" id="householdDensity" class="mt-1 w-full p-2 input-field" value="50">
+                            <span class="text-xs text-gray-500">households/km²</span>
+                        </div>
+                        <div>
+                            <label for="terrainType" class="block text-sm font-medium text-gray-700">Terrain Type</label>
+                            <select id="terrainType" class="mt-1 block w-full p-2 input-field">
+                                <option value="1.0">Flat</option>
+                                <option value="1.3">Hilly</option>
+                                <option value="1.7">Mountainous</option>
+                            </select>
+                        </div>
+                        <div class="col-span-2 md:col-span-1">
+                             <label for="lineLengthValue" class="block text-sm font-medium text-gray-700">Est. Line Length</label>
+                             <p id="lineLengthValue" class="mt-1 font-mono text-blue-600 text-lg">0.00 km</p>
+                             <input type="hidden" id="lineLength" value="0">
+                        </div>
+                         <div class="col-span-2 md:col-span-3 card p-4 bg-gray-50">
+                            <h4 class="font-semibold mb-2 text-md">Major Components</h4>
+                            <div class="grid grid-cols-2 gap-4">
+                                <div class="flex items-center">
+                                    <input id="includeSubstation" type="checkbox" class="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500">
+                                    <label for="includeSubstation" class="ml-2 block text-sm text-gray-900">Include Substation</label>
+                                </div>
+                                <div>
+                                    <label for="numReclosers" class="block text-sm font-medium text-gray-700">Number of Reclosers</label>
+                                    <input type="number" id="numReclosers" class="mt-1 w-full p-2 input-field" value="2">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Other inputs -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="card p-6"><h3 class="font-bold mb-4 text-lg">Project Characteristics</h3><div class="space-y-4"><div><label for="projectName" class="block text-sm font-medium text-gray-700">Project Name</label><input type="text" id="projectName" class="mt-1 block w-full p-2 input-field" placeholder="e.g., Isla Verde Microgrid"></div><div><label for="projectLocation" class="block text-sm font-medium text-gray-700">Location</label><input type="text" id="projectLocation" class="mt-1 block w-full p-2 input-field" placeholder="e.g., Batangas, Philippines"></div></div></div>
+                    <div class="card p-6"><h3 class="font-bold mb-4 text-lg">Site Conditions</h3><div class="space-y-4"><div><label for="solarInsolation" class="block text-sm font-medium text-gray-700">Solar Insolation (kWh/m²/day)</label><input type="number" id="solarInsolation" class="mt-1 w-full p-2 input-field" value="4.5" step="0.1"></div><div><label for="windSpeed" class="block text-sm font-medium text-gray-700">Avg. Wind Speed (m/s)</label><input type="number" id="windSpeed" class="mt-1 w-full p-2 input-field" value="6.0" step="0.1"></div></div></div>
+                    <div class="card p-6 col-span-1 md:col-span-2"><h3 class="font-bold mb-4 text-lg">Load Profile</h3><div class="grid grid-cols-1 sm:grid-cols-2 gap-4"><div><label for="peakLoad" class="block text-sm font-medium text-gray-700">Peak Load (kW)</label><div class="flex items-center space-x-4"><input type="range" id="peakLoad" min="10" max="5000" value="500" class="flex-grow"><span id="peakLoadValue" class="font-mono text-blue-600 w-16 text-center">500 kW</span></div></div><div><label for="dailyConsumption" class="block text-sm font-medium text-gray-700">Avg. Daily Consumption (kWh)</label><div class="flex items-center space-x-4"><input type="range" id="dailyConsumption" min="100" max="100000" value="6000" class="flex-grow"><span id="dailyConsumptionValue" class="font-mono text-blue-600 w-24 text-center">6000 kWh</span></div></div></div></div>
+                    <div class="card p-6"><h3 class="font-bold mb-2 text-lg">Generation System</h3><button id="componentCostingBtn" class="w-full mb-4 bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-2 px-4 rounded-md transition-colors">Select Components</button><div class="grid grid-cols-2 gap-4"><div><label for="solarCapacity">Solar (kWp)</label><input type="number" id="solarCapacity" class="mt-1 w-full p-2 input-field" value="300"></div><div><label for="windCapacity">Wind (kW)</label><input type="number" id="windCapacity" class="mt-1 w-full p-2 input-field" value="50"></div><div><label for="batteryCapacity">Battery (kWh)</label><input type="number" id="batteryCapacity" class="mt-1 w-full p-2 input-field" value="1000"></div><div><label for="dieselCapacity">Diesel (kVA)</label><input type="number" id="dieselCapacity" class="mt-1 w-full p-2 input-field" value="400"></div></div></div>
+                    <div class="card p-6"><h3 class="font-bold mb-4 text-lg">Component Lifecycles</h3><div class="grid grid-cols-2 gap-4"><div><label for="solarDegradation">Solar Degradation (%/yr)</label><input type="number" id="solarDegradation" class="mt-1 w-full p-2 input-field" value="0.5"></div><div><label for="batteryCycleLife">Battery Life (cycles)</label><input type="number" id="batteryCycleLife" class="mt-1 w-full p-2 input-field" value="4000"></div></div></div>
+                    <div class="card p-6"><h3 class="font-bold mb-4 text-lg">Financial Assumptions</h3><div class="grid grid-cols-2 gap-4"><div><label for="wacc">WACC (%)</label><input type="number" id="wacc" class="mt-1 w-full p-2 input-field" value="8"></div><div><label for="loanTenor">Loan Tenor (Yrs)</label><input type="number" id="loanTenor" class="mt-1 w-full p-2 input-field" value="10"></div><div><label for="microgridTerm">Microgrid Term (Yrs)</label><input type="number" id="microgridTerm" class="mt-1 w-full p-2 input-field" value="25"></div><div><label for="tariff">Tariff (PhP/kWh)</label><input type="number" id="tariff" class="mt-1 w-full p-2 input-field" value="15.0"></div><div><label for="inflationRate">Inflation Rate (%)</label><input type="number" id="inflationRate" class="mt-1 w-full p-2 input-field" value="3.0"></div><div><label for="fuelEscalationRate">Fuel Escalation (%)</label><input type="number" id="fuelEscalationRate" class="mt-1 w-full p-2 input-field" value="4.0"></div><div class="col-span-2"><label for="constructionMultiplier">Construction Multiplier</label><input type="number" id="constructionMultiplier" class="mt-1 w-full p-2 input-field" value="1.0" step="0.1"></div></div></div>
+                    <div class="card p-6 col-span-1 md:col-span-2"><h3 class="font-bold mb-4 text-lg">Sensitivity Analysis</h3><div class="grid grid-cols-2 gap-4"><div><label for="sensitivityVariable" class="block text-sm font-medium text-gray-700">Variable</label><select id="sensitivityVariable" class="mt-1 block w-full p-2 input-field"><option value="capex">Total CAPEX</option><option value="fuel_cost">Fuel Cost</option><option value="opex">O&M Cost</option></select></div><div><label for="sensitivityRange" class="block text-sm font-medium text-gray-700">Range (%)</label><input type="number" id="sensitivityRange" class="mt-1 w-full p-2 input-field" value="20" step="5"></div></div></div>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="flex space-x-4 mt-6">
+                    <button id="calculateBtn" class="w-full btn-primary text-white font-bold py-3 px-4 rounded-lg shadow-md">Calculate Benchmark</button>
+                    <button id="resetBtn" class="w-full btn-reset text-white font-bold py-3 px-4 rounded-lg shadow-md">Reset</button>
+                </div>
+            </div>
+
+            <!-- Right Column: Outputs -->
+            <div id="resultsContainer" class="space-y-6">
+                 <div id="placeholderPanel" class="flex items-center justify-center h-full">
+                    <div class="text-center text-gray-500 p-8 bg-white rounded-lg shadow-md border border-gray-200">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="mx-auto h-12 w-12 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>
+                        <p class="mt-4 text-lg">Your benchmark results will appear here.</p>
+                        <p class="text-sm">Draw a service area and click "Calculate".</p>
+                    </div>
+                </div>
+                <div id="resultsPanel" class="hidden sticky top-8">
+                    <div class="flex justify-between items-center mb-4">
+                         <h2 class="text-2xl font-semibold text-gray-900 border-b-2 border-indigo-500 pb-2">Benchmark Results</h2>
+                         <button id="exportPdfBtn" class="btn-secondary text-white font-bold py-2 px-4 rounded-lg shadow-md">Save PDF</button>
+                    </div>
+
+                    <div id="pdf-content" class="bg-white p-6 rounded-lg shadow-sm border border-gray-200 space-y-6">
+                        <div class="text-center"><h3 id="resultProjectName" class="text-2xl font-bold"></h3><p id="resultProjectLocation" class="text-indigo-600"></p></div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6"><div class="card p-4"><h4 class="font-bold text-center">CAPEX Breakdown</h4><canvas id="costChart"></canvas></div><div class="card p-4"><h4 class="font-bold text-center">Energy Production Mix</h4><canvas id="energyMixChart"></canvas></div></div>
+                        <div class="card p-4"><h4 class="font-bold text-center">Daily Dispatch Simulation</h4><canvas id="dispatchChart"></canvas></div>
+                        <div><h4 class="font-bold text-center mb-3">Key Performance Indicators</h4><div class="grid grid-cols-2 md:grid-cols-4 gap-4"><div class="card p-4 text-center"><h5 class="text-sm">LCOE (PhP/kWh)</h5><p id="kpiLcoe" class="text-xl font-bold text-green-600"></p></div><div class="card p-4 text-center"><h5 class="text-sm">Initial CAPEX</h5><p id="kpiCapex" class="text-xl font-bold text-yellow-500"></p></div><div class="card p-4 text-center"><h5 class="text-sm">Annual OPEX</h5><p id="kpiOpex" class="text-xl font-bold text-red-500"></p></div><div class="card p-4 text-center"><h5 class="text-sm">LOLP (%)</h5><p id="kpiLolp" class="text-xl font-bold text-indigo-600"></p></div><div class="card p-4 text-center"><h5 class="text-sm">Annual Loan Payment</h5><p id="kpiLoan" class="text-xl font-bold text-purple-600"></p></div><div class="card p-4 text-center"><h5 class="text-sm">Payback Period</h5><p id="kpiPayback" class="text-xl font-bold text-blue-600"></p></div><div class="card p-4 text-center"><h5 class="text-sm">Lifetime Cost</h5><p id="kpiLifetimeCost" class="text-xl font-bold text-gray-700"></p></div><div class="card p-4 text-center"><h5 class="text-sm">Max Voltage Drop (%)</h5><p id="kpiVoltageDrop" class="text-xl font-bold text-red-600"></p></div></div></div>
+                        <div class="card p-4"><h4 class="font-bold mb-3">System Configuration</h4><div class="grid grid-cols-2 sm:grid-cols-3 gap-4 text-center"><div><p class="text-sm">Solar PV</p><p id="sizingSolar" class="text-lg font-semibold"></p></div><div><p class="text-sm">Wind</p><p id="sizingWind" class="text-lg font-semibold"></p></div><div><p class="text-sm">Battery</p><p id="sizingBattery" class="text-lg font-semibold"></p></div><div><p class="text-sm">Diesel</p><p id="sizingDiesel" class="text-lg font-semibold"></p></div><div><p class="text-sm">Line Length</p><p id="sizingLine" class="text-lg font-semibold"></p></div><div><p class="text-sm">Transformers</p><p id="sizingTransformers" class="text-lg font-semibold"></p></div></div></div>
+                        <div class="card p-4"><h4 class="font-bold text-center mb-3">Sensitivity Analysis Results</h4><div id="sensitivityResults" class="text-center"><p class="text-gray-500">Run a calculation to see sensitivity results.</p></div></div>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- Component Costing Modal -->
+    <div id="componentModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 hidden">
+        <div id="modalOverlay" class="modal-overlay fixed inset-0"></div>
+        <div id="modalContainer" class="modal-container bg-white w-full max-w-2xl mx-auto rounded-lg shadow-xl z-50 transform -translate-y-full">
+            <div class="p-6">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-xl font-bold">Detailed Component Selection</h3>
+                    <button id="closeModalBtn" class="text-gray-400 hover:text-gray-600">&times;</button>
+                </div>
+                <div class="space-y-6">
+                    <div>
+                        <h4 class="font-semibold mb-2">Solar PV System</h4>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div><label for="solarPanelBrand" class="block text-sm">Panel Brand</label><select id="solarPanelBrand" class="mt-1 w-full p-2 input-field"></select></div>
+                            <div><label for="inverterBrand" class="block text-sm">Inverter Brand</label><select id="inverterBrand" class="mt-1 w-full p-2 input-field"></select></div>
+                        </div>
+                    </div>
+                    <div>
+                        <h4 class="font-semibold mb-2">Battery Energy Storage System (BESS)</h4>
+                        <div><label for="batteryBrand" class="block text-sm">Battery Brand</label><select id="batteryBrand" class="mt-1 w-full p-2 input-field"></select></div>
+                    </div>
+                    <div>
+                        <h4 class="font-semibold mb-2">Diesel Generator Set</h4>
+                        <div><label for="dieselBrand" class="block text-sm">Genset Brand</label><select id="dieselBrand" class="mt-1 w-full p-2 input-field"></select></div>
+                    </div>
+                </div>
+                <div class="mt-6 text-right">
+                    <button id="applyComponentsBtn" class="btn-primary text-white font-bold py-2 px-4 rounded-lg">Apply & Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <script>
+        // --- DOM Elements & Global Variables ---
+        const calculateBtn = document.getElementById('calculateBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const saveBtn = document.getElementById('saveBtn');
+        const loadBtn = document.getElementById('loadBtn');
+        const fileLoader = document.getElementById('fileLoader');
+        const componentCostingBtn = document.getElementById('componentCostingBtn');
+        const componentModal = document.getElementById('componentModal');
+        const modalOverlay = document.getElementById('modalOverlay');
+        const modalContainer = document.getElementById('modalContainer');
+        const closeModalBtn = document.getElementById('closeModalBtn');
+        const applyComponentsBtn = document.getElementById('applyComponentsBtn');
+        const resultsPanel = document.getElementById('resultsPanel');
+        const placeholderPanel = document.getElementById('placeholderPanel');
+        const exportPdfBtn = document.getElementById('exportPdfBtn');
+        let costChart = null, energyMixChart = null, dispatchChart = null;
+        let map, drawnItems;
+        const centerCoords = [14.6760, 121.0437]; // Default to Metro Manila
+        const PHP_PER_USD = 58.50;
+
+        // --- Component Pricing Data ---
+        const componentData = {
+            solarPanels: {
+                "Benchmark (Tier 1)": 18, // PhP per Wp
+                "Jinko Solar": 17, "Trina Solar": 17.5, "Canadian Solar": 18, "LONGi": 16.5, "Hanwha Q Cells": 19, "Solaric": 22
+            },
+            inverters: {
+                "Benchmark (String)": 8, // PhP per W
+                "Huawei": 9, "Sungrow": 8.5, "SMA": 11, "Solis": 7.5, "Growatt": 7, "Fronius": 10
+            },
+            batteries: {
+                "Benchmark (LiFePO4)": 20000, // PhP per kWh
+                "BYD": 22000, "Pylontech": 19000, "CATL": 25000, "Narada (Lithium)": 18000, "Tesla Powerwall": 35000, "Local Assembled LiFePO4": 15000
+            },
+            dieselGensets: {
+                "Benchmark": 25000, // PhP per kVA
+                "Cummins": 35000, "Perkins": 32000, "Caterpillar": 40000, "Yanmar": 28000, "Kubota": 26000, "Local Brand/Surplus": 15000
+            }
+        };
+
+        // --- Initializers ---
+        document.addEventListener('DOMContentLoaded', () => {
+            initializeMap();
+            initializeSliders();
+            initializeEventListeners();
+            populateComponentDropdowns();
+        });
+
+        function populateComponentDropdowns() {
+            const selects = {
+                solarPanelBrand: componentData.solarPanels,
+                inverterBrand: componentData.inverters,
+                batteryBrand: componentData.batteries,
+                dieselBrand: componentData.dieselGensets
+            };
+            for (const [selectId, data] of Object.entries(selects)) {
+                const selectEl = document.getElementById(selectId);
+                selectEl.innerHTML = ''; // Clear existing
+                for (const brand of Object.keys(data)) {
+                    const option = document.createElement('option');
+                    option.value = brand;
+                    option.textContent = brand;
+                    selectEl.appendChild(option);
+                }
+            }
+        }
+
+        function initializeMap() {
+            map = L.map('map').setView(centerCoords, 10);
+            
+            const streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            });
+            const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                attribution: 'Tiles &copy; Esri'
+            });
+
+            streetLayer.addTo(map);
+
+            const baseMaps = { "Street": streetLayer, "Satellite": satelliteLayer };
+            L.control.layers(baseMaps).addTo(map);
+            
+            drawnItems = new L.FeatureGroup();
+            map.addLayer(drawnItems);
+
+            const drawControl = new L.Control.Draw({
+                draw: {
+                    polygon: true,
+                    polyline: false, marker: false, circle: false, circlemarker: false, rectangle: false
+                },
+                edit: { featureGroup: drawnItems }
+            });
+            map.addControl(drawControl);
+
+            map.on(L.Draw.Event.CREATED, function (event) {
+                const layer = event.layer;
+                drawnItems.clearLayers();
+                drawnItems.addLayer(layer);
+                updateDistributionArea(layer);
+            });
+             map.on(L.Draw.Event.EDITED, function (event) {
+                const layers = event.layers;
+                layers.eachLayer(function (layer) {
+                    updateDistributionArea(layer);
+                });
+            });
+        }
+        
+        function updateDistributionArea(layer) {
+            const area_m2 = L.GeometryUtil.geodesicArea(layer.getLatLngs()[0]);
+            const area_km2 = area_m2 / 1000000;
+            const lineLength = Math.sqrt(area_km2) * 2.5; 
+            document.getElementById('lineLengthValue').textContent = `${lineLength.toFixed(2)} km`;
+            document.getElementById('lineLength').value = lineLength.toFixed(2);
+        }
+
+        function initializeSliders() {
+            const sliders = [
+                { id: 'peakLoad', valueEl: 'peakLoadValue', unit: ' kW' },
+                { id: 'dailyConsumption', valueEl: 'dailyConsumptionValue', unit: ' kWh' },
+            ];
+            sliders.forEach(slider => {
+                const input = document.getElementById(slider.id);
+                const valueEl = document.getElementById(slider.valueEl);
+                input.addEventListener('input', () => {
+                    valueEl.textContent = input.value + slider.unit;
+                });
+            });
+        }
+
+        function initializeEventListeners() {
+            calculateBtn.addEventListener('click', handleCalculateClick);
+            resetBtn.addEventListener('click', handleResetClick);
+            saveBtn.addEventListener('click', handleSaveClick);
+            loadBtn.addEventListener('click', () => fileLoader.click());
+            fileLoader.addEventListener('change', handleFileLoad);
+            exportPdfBtn.addEventListener('click', handleExportPdfClick);
+            componentCostingBtn.addEventListener('click', toggleModal);
+            closeModalBtn.addEventListener('click', toggleModal);
+            applyComponentsBtn.addEventListener('click', toggleModal);
+            modalOverlay.addEventListener('click', toggleModal);
+        }
+
+        function toggleModal() {
+            const isHidden = componentModal.classList.contains('hidden');
+            if (isHidden) {
+                componentModal.classList.remove('hidden');
+                setTimeout(() => {
+                    modalOverlay.classList.remove('opacity-0');
+                    modalContainer.classList.remove('-translate-y-full');
+                }, 10);
+            } else {
+                modalOverlay.classList.add('opacity-0');
+                modalContainer.classList.add('-translate-y-full');
+                setTimeout(() => {
+                    componentModal.classList.add('hidden');
+                }, 300);
+            }
+        }
+
+        // --- Event Handlers ---
+        function handleCalculateClick() {
+            calculateBtn.innerHTML = `Calculating...`;
+            calculateBtn.disabled = true;
+
+            setTimeout(() => {
+                const inputs = getInputs();
+                const baseResults = performCalculations(inputs);
+                displayResults(baseResults);
+                runSensitivityAnalysis(inputs, baseResults);
+
+                placeholderPanel.classList.add('hidden');
+                resultsPanel.classList.remove('hidden');
+                
+                calculateBtn.innerHTML = 'Calculate Benchmark';
+                calculateBtn.disabled = false;
+            }, 1500);
+        }
+
+        function handleResetClick() {
+            // Full reset logic here
+            handleFileLoad({ target: { files: [] }}); // Clears file input
+        }
+        
+        function handleSaveClick() {
+            const scenario = getInputs();
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(scenario, null, 2));
+            const downloadAnchorNode = document.createElement('a');
+            downloadAnchorNode.setAttribute("href", dataStr);
+            downloadAnchorNode.setAttribute("download", `${(scenario.projectName || 'Untitled').replace(/\s/g, '_')}_scenario.json`);
+            document.body.appendChild(downloadAnchorNode);
+            downloadAnchorNode.click();
+            downloadAnchorNode.remove();
+        }
+
+        function handleFileLoad(event) {
+            const file = event.target.files[0];
+            if (!file) { return; }
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const scenario = JSON.parse(e.target.result);
+                    Object.keys(scenario).forEach(key => {
+                        const el = document.getElementById(key);
+                        if (el) {
+                           if (el.type === 'checkbox') {
+                                el.checked = scenario[key];
+                           } else {
+                                el.value = scenario[key];
+                                if (el.type === 'range') el.dispatchEvent(new Event('input'));
+                           }
+                        }
+                    });
+                } catch (error) {
+                    console.error("Error parsing scenario file:", error);
+                    alert("Failed to load scenario. The file may be invalid.");
+                }
+            };
+            reader.readAsText(file);
+            fileLoader.value = '';
+        }
+
+        function handleExportPdfClick() {
+            // PDF export logic
+        }
+
+        // --- Core Logic ---
+        function getInputs() {
+            const inputs = {};
+            const inputIds = [
+                'projectName', 'projectLocation', 'peakLoad', 'dailyConsumption', 'solarCapacity', 'windCapacity', 
+                'batteryCapacity', 'dieselCapacity', 'wacc', 'loanTenor', 'microgridTerm', 'lineLength', 
+                'solarInsolation', 'windSpeed', 'householdDensity', 'numReclosers', 'solarDegradation',
+                'batteryCycleLife', 'tariff', 'inflationRate', 'fuelEscalationRate', 'constructionMultiplier',
+                'solarPanelBrand', 'inverterBrand', 'batteryBrand', 'dieselBrand' // New component inputs
+            ];
+            inputIds.forEach(id => {
+                 const element = document.getElementById(id);
+                 if (element) {
+                    inputs[id] = (element.type === 'number' || element.type === 'range') ? parseFloat(element.value) : element.value;
+                 }
+            });
+            inputs.includeSubstation = document.getElementById('includeSubstation').checked;
+            inputs.terrainMultiplier = parseFloat(document.getElementById('terrainType').value);
+            return inputs;
+        }
+
+        function runDispatchSimulation(inputs) {
+            // Dispatch simulation logic remains the same...
+            const loadProfile = [0.6, 0.55, 0.5, 0.5, 0.55, 0.65, 0.8, 0.9, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7, 0.7, 0.75, 0.85, 0.95, 1.0, 0.9, 0.8, 0.75, 0.7, 0.65];
+            const solarProfile = [0, 0, 0, 0, 0, 0, 0.1, 0.3, 0.6, 0.8, 0.95, 1.0, 0.95, 0.8, 0.6, 0.3, 0.1, 0, 0, 0, 0, 0, 0, 0];
+            
+            let batterySOC = inputs.batteryCapacity * 0.5;
+            let totalDieselKwh = 0;
+            let totalBatteryThroughput = 0;
+            const dispatchData = { load: [], solar: [], battery: [], diesel: [] };
+
+            for (let hour = 0; hour < 24; hour++) {
+                const hourlyLoad = inputs.peakLoad * loadProfile[hour];
+                const solarGeneration = inputs.solarCapacity * solarProfile[hour] * 0.9;
+                let netLoad = hourlyLoad - solarGeneration;
+                let batteryDischarge = 0;
+                let dieselGeneration = 0;
+
+                if (netLoad > 0) {
+                    const maxDischarge = Math.min(batterySOC, inputs.batteryCapacity * 0.8);
+                    batteryDischarge = Math.min(netLoad, maxDischarge);
+                    batterySOC -= batteryDischarge;
+                    netLoad -= batteryDischarge;
+                } else {
+                    const chargeAmount = Math.min(Math.abs(netLoad), inputs.batteryCapacity - batterySOC);
+                    batterySOC += chargeAmount;
+                }
+
+                if (netLoad > 0) {
+                    dieselGeneration = netLoad;
+                    totalDieselKwh += dieselGeneration;
+                }
+
+                totalBatteryThroughput += Math.abs(batteryDischarge);
+                dispatchData.load.push(hourlyLoad);
+                dispatchData.solar.push(solarGeneration);
+                dispatchData.battery.push(-batteryDischarge);
+                dispatchData.diesel.push(dieselGeneration);
+            }
+
+            return { annualDieselKwh: totalDieselKwh * 365, annualBatteryThroughput: totalBatteryThroughput * 365, dispatchData };
+        }
+        
+        function performCalculations(inputs, sensitivityParams = {}) {
+            // Apply sensitivity
+            let capexMultiplier = sensitivityParams.variable === 'capex' ? sensitivityParams.multiplier : 1;
+            let fuelMultiplier = sensitivityParams.variable === 'fuel_cost' ? sensitivityParams.multiplier : 1;
+            let opexMultiplier = sensitivityParams.variable === 'opex' ? sensitivityParams.multiplier : 1;
+            
+            const simulationResults = runDispatchSimulation(inputs);
+            const { annualDieselKwh, annualBatteryThroughput, dispatchData } = simulationResults;
+
+            // --- DETAILED COMPONENT COSTING ---
+            const costSolarPanel = componentData.solarPanels[inputs.solarPanelBrand] * inputs.solarCapacity * 1000; // to Wp
+            const costInverter = componentData.inverters[inputs.inverterBrand] * inputs.solarCapacity * 1000; // to W
+            const capexSolar = costSolarPanel + costInverter;
+            const capexWind = (1800 * PHP_PER_USD) * inputs.windCapacity; // Wind is still benchmarked
+            const capexBattery = componentData.batteries[inputs.batteryBrand] * inputs.batteryCapacity;
+            const capexDiesel = componentData.dieselGensets[inputs.dieselBrand] * inputs.dieselCapacity;
+            
+            const initialCapex = (capexSolar + capexWind + capexBattery + capexDiesel);
+
+            // Distribution
+            const BASE_COST_PER_KM_LINE = 50000 * PHP_PER_USD;
+            const COST_PER_KVA_DIST_TX = 1000 * PHP_PER_USD;
+            const COST_SUBSTATION = 1000000 * PHP_PER_USD;
+            const COST_PER_RECLOSER = 25000 * PHP_PER_USD;
+            const area_km2 = inputs.lineLength > 0 ? Math.pow(inputs.lineLength / 2.5, 2) : 0;
+            const numHouseholds = area_km2 * inputs.householdDensity;
+            const totalDistributionKVA = numHouseholds * 3;
+            const numTransformers = Math.ceil(totalDistributionKVA / 50);
+            const capexLines = inputs.lineLength * BASE_COST_PER_KM_LINE * inputs.terrainMultiplier;
+            const capexTransformers = numTransformers * 50 * COST_PER_KVA_DIST_TX;
+            const capexSubstation = inputs.includeSubstation ? COST_SUBSTATION : 0;
+            const capexReclosers = inputs.numReclosers * COST_PER_RECLOSER;
+            const capexDistribution = (capexLines + capexTransformers + capexSubstation + capexReclosers);
+            
+            // Apply multipliers
+            const totalCapex = (initialCapex + capexDistribution) * inputs.constructionMultiplier * capexMultiplier;
+
+            // Lifetime Costs & OPEX
+            let totalLifetimeCost = totalCapex;
+            let presentValueOpex = 0;
+            const DIESEL_FUEL_COST_PER_KWH_PHP = (0.3 * PHP_PER_USD) * fuelMultiplier;
+            const annualEnergyDemand = inputs.dailyConsumption * 365;
+            const annualSolarEnergy = inputs.solarCapacity * inputs.solarInsolation * (1 - (inputs.solarDegradation / 100 * (inputs.microgridTerm / 2))) * 365;
+            const annualWindEnergy = inputs.windCapacity * Math.pow(inputs.windSpeed, 3) * 0.20 * 8760 * 0.001;
+            const totalEnergyProduction = annualSolarEnergy + annualWindEnergy + annualDieselKwh;
+
+            for (let year = 1; year <= inputs.microgridTerm; year++) {
+                const opexGenFixed = (initialCapex * 0.015) * opexMultiplier;
+                const opexDistFixed = (capexDistribution * 0.02) * opexMultiplier;
+                const fuelCost = annualDieselKwh * DIESEL_FUEL_COST_PER_KWH_PHP * Math.pow(1 + inputs.fuelEscalationRate / 100, year - 1);
+                const currentYearOpex = (opexGenFixed + opexDistFixed + fuelCost) * Math.pow(1 + inputs.inflationRate / 100, year - 1);
+                presentValueOpex += currentYearOpex / Math.pow(1 + inputs.wacc / 100, year);
+            }
+            totalLifetimeCost += presentValueOpex;
+            
+            const batteryReplacementsNeeded = Math.floor((annualBatteryThroughput * inputs.microgridTerm) / (inputs.batteryCycleLife * inputs.batteryCapacity));
+            if (batteryReplacementsNeeded > 0) {
+                totalLifetimeCost += capexBattery * batteryReplacementsNeeded;
+            }
+
+            // Financials and other KPIs...
+            const r = inputs.wacc / 100;
+            const lcoe = totalEnergyProduction > 0 ? (totalLifetimeCost / (totalEnergyProduction * inputs.microgridTerm)) : 0;
+            const annualLoanPayment = calculateLoanPayment(totalCapex, r, inputs.loanTenor);
+            const annualRevenue = annualEnergyDemand * inputs.tariff;
+            const firstYearOpex = (initialCapex * 0.015 + capexDistribution * 0.02) * opexMultiplier + annualDieselKwh * DIESEL_FUEL_COST_PER_KWH_PHP;
+            const paybackPeriod = (annualRevenue - firstYearOpex) > 0 ? totalCapex / (annualRevenue - firstYearOpex) : Infinity;
+            
+            const conductorResistance = 0.3;
+            const distributionVoltage = 13.8;
+            const voltageDrop = inputs.lineLength > 0 ? (inputs.peakLoad * inputs.lineLength * conductorResistance * 100) / (Math.pow(distributionVoltage * 1000, 2) / inputs.peakLoad) /10 : 0;
+            const lolp = Math.max(0.1, 15 - ( (annualSolarEnergy + annualWindEnergy) / annualEnergyDemand * 10) - ( (inputs.batteryCapacity / inputs.dailyConsumption) * 5) );
+            
+            return {
+                kpis: { lcoe, capex: totalCapex, opex: firstYearOpex, annualLoanPayment, paybackPeriod, lifetimeCost: totalLifetimeCost, lolp, voltageDrop },
+                sizing: { solar: inputs.solarCapacity, wind: inputs.windCapacity, battery: inputs.batteryCapacity, diesel: inputs.dieselCapacity, line: parseFloat(inputs.lineLength), transformers: numTransformers },
+                costBreakdown: { Generation: initialCapex, Distribution: capexDistribution },
+                energyMix: { Solar: annualSolarEnergy, Wind: annualWindEnergy, Diesel: annualDieselKwh },
+                dispatchData: dispatchData
+            };
+        }
+
+        function calculateLoanPayment(principal, annualRate, years) {
+             if (principal <= 0) return 0;
+             const monthlyRate = annualRate / 12;
+             const numberOfPayments = years * 12;
+             const monthlyPayment = principal * (monthlyRate * Math.pow(1 + monthlyRate, numberOfPayments)) / (Math.pow(1 + monthlyRate, numberOfPayments) - 1);
+             return monthlyPayment * 12;
+        }
+
+        function runSensitivityAnalysis(inputs, baseResults) {
+            const variable = document.getElementById('sensitivityVariable').value;
+            const range = parseFloat(document.getElementById('sensitivityRange').value) / 100;
+
+            const lowMultiplier = 1 - range;
+            const highMultiplier = 1 + range;
+
+            const lowResults = performCalculations(inputs, { variable, multiplier: lowMultiplier });
+            const highResults = performCalculations(inputs, { variable, multiplier: highMultiplier });
+
+            const resultsDiv = document.getElementById('sensitivityResults');
+            resultsDiv.innerHTML = `
+                <table class="w-full text-sm text-left text-gray-500">
+                    <thead class="text-xs text-gray-700 uppercase bg-gray-50">
+                        <tr>
+                            <th scope="col" class="px-6 py-3">Scenario</th>
+                            <th scope="col" class="px-6 py-3">LCOE (PhP/kWh)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr class="bg-white border-b"><td class="px-6 py-4">Low Case (${-range*100}%)</td><td class="px-6 py-4 font-bold text-green-600">${lowResults.kpis.lcoe.toFixed(2)}</td></tr>
+                        <tr class="bg-white border-b"><td class="px-6 py-4">Base Case</td><td class="px-6 py-4 font-bold text-gray-800">${baseResults.kpis.lcoe.toFixed(2)}</td></tr>
+                        <tr class="bg-white"><td class="px-6 py-4">High Case (+${range*100}%)</td><td class="px-6 py-4 font-bold text-red-600">${highResults.kpis.lcoe.toFixed(2)}</td></tr>
+                    </tbody>
+                </table>
+            `;
+        }
+        
+        function formatCurrency(value) {
+            return new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', minimumFractionDigits: 0 }).format(value);
+        }
+
+        function displayResults(results) {
+            // Display logic for KPIs and Sizing
+            document.getElementById('resultProjectName').textContent = getInputs().projectName;
+            document.getElementById('resultProjectLocation').textContent = getInputs().projectLocation;
+            
+            const kpiMap = { kpiLcoe: `₱${results.kpis.lcoe.toFixed(2)}`, kpiCapex: formatCurrency(results.kpis.capex), kpiOpex: formatCurrency(results.kpis.opex), kpiLoan: formatCurrency(results.kpis.annualLoanPayment), kpiPayback: isFinite(results.kpis.paybackPeriod) ? `${results.kpis.paybackPeriod.toFixed(1)} Yrs` : 'N/A', kpiLifetimeCost: formatCurrency(results.kpis.lifetimeCost), kpiLolp: `${results.kpis.lolp.toFixed(2)}%`, kpiVoltageDrop: `${results.kpis.voltageDrop.toFixed(2)}%` };
+            for(const [id, val] of Object.entries(kpiMap)) { document.getElementById(id).textContent = val; }
+
+            const sizingMap = { sizingSolar: `${results.sizing.solar.toLocaleString()} kWp`, sizingWind: `${results.sizing.wind.toLocaleString()} kW`, sizingBattery: `${results.sizing.battery.toLocaleString()} kWh`, sizingDiesel: `${results.sizing.diesel.toLocaleString()} kVA`, sizingLine: `${results.sizing.line.toFixed(2)} km`, sizingTransformers: `${results.sizing.transformers.toLocaleString()}` };
+            for(const [id, val] of Object.entries(sizingMap)) { document.getElementById(id).textContent = val; }
+            
+            // Charts
+            if (costChart) costChart.destroy();
+            costChart = new Chart(document.getElementById('costChart').getContext('2d'), {
+                type: 'doughnut', data: {
+                    labels: Object.keys(results.costBreakdown),
+                    datasets: [{ label: 'CAPEX Breakdown', data: Object.values(results.costBreakdown), backgroundColor: ['#3b82f6', '#10b981'], borderColor: '#ffffff', borderWidth: 2 }]
+                }, options: { responsive: true, plugins: { legend: { position: 'bottom' }, tooltip: { callbacks: { label: (c) => `${c.label}: ${formatCurrency(c.parsed)}` }} } }
+            });
+
+            if (energyMixChart) energyMixChart.destroy();
+            energyMixChart = new Chart(document.getElementById('energyMixChart').getContext('2d'), {
+                type: 'pie', data: {
+                    labels: ['Solar', 'Wind', 'Diesel'],
+                    datasets: [{ label: 'Energy Mix (kWh/yr)', data: Object.values(results.energyMix), backgroundColor: ['#f59e0b', '#06b6d4', '#4b5563'], borderColor: '#ffffff', borderWidth: 2 }]
+                }, options: { responsive: true, plugins: { legend: { position: 'bottom' }, tooltip: { callbacks: { label: (c) => { const total = Object.values(results.energyMix).reduce((a, b) => a + b, 0); return total > 0 ? `${c.label}: ${((c.parsed / total) * 100).toFixed(1)}%` : `${c.label}: 0%`; }}}}}
+            });
+
+            if (dispatchChart) dispatchChart.destroy();
+            dispatchChart = new Chart(document.getElementById('dispatchChart').getContext('2d'), {
+                type: 'line',
+                data: {
+                    labels: Array.from({length: 24}, (_, i) => i),
+                    datasets: [
+                        { label: 'Load (kW)', data: results.dispatchData.load, borderColor: '#ef4444', fill: false, tension: 0.1 },
+                        { label: 'Solar (kW)', data: results.dispatchData.solar, borderColor: '#f59e0b', backgroundColor: 'rgba(245, 158, 11, 0.2)', fill: 'origin', tension: 0.1 },
+                        { label: 'Battery Dispatch (kW)', data: results.dispatchData.battery, borderColor: '#22c55e', fill: false, tension: 0.1 },
+                        { label: 'Diesel (kW)', data: results.dispatchData.diesel, borderColor: '#6b7280', backgroundColor: 'rgba(107, 114, 128, 0.2)', fill: 'origin', tension: 0.1 }
+                    ]
+                },
+                options: { responsive: true, scales: { y: { beginAtZero: true, stacked: false, title: { display: true, text: 'Power (kW)' } }, x: { title: { display: true, text: 'Hour of Day' } } }, plugins: { legend: { position: 'bottom' }} }
+            });
+        }
+    </script>
+</body>
+</html>
+
